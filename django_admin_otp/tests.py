@@ -186,6 +186,14 @@ class MFAVerifyViewTest(TestCase):
         self.assertNotIn(settings.DEVICE_TOKEN_COOKIE_NAME, response.cookies)
         self.assertTrue(request.session.get(settings.MFA_VERIFIED_SESSION_KEY))
 
+    @patch.object(OTPVerification, "verify", return_value=True)
+    def test_post_code_keeps_leading_zero(self, mock_verify):
+        self.client.force_login(self.user)
+
+        self.client.post(reverse(settings.MFA_VERIFY_INTERNAL_NAME), data={"code": "012345"})
+
+        mock_verify.assert_called_once_with("012345")
+
     def test_post_invalid_form(self):
         request = self.factory.post("/mfa-verify/", data={"code": "9999990", "trust_device": True})
         request.user = self.user
@@ -366,7 +374,7 @@ class OTPVerificationAdminTest(TestCase):
         self.verification = OTPVerification.objects.create(
             user=self.user,
             confirmed=False,
-            secret_key_cipher=signing.dumps("abc"),
+            secret_key_cipher=signing.dumps("JBSWY3DPEHPK3PXP"),
         )
         settings.FORCE_OTP = False
 
