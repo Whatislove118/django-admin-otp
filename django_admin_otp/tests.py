@@ -323,6 +323,16 @@ class MFASetupViewTest(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, admin_url())
 
+    @patch("django_admin_otp.views.utils.generate_qr_image", return_value="qr_image")
+    def test_post_invalid_code_does_not_show_qr_when_confirmed(self, mock_qr):
+        OTPVerification.objects.create(user=self.user, confirmed=True)
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse(settings.MFA_SETUP_INTERNAL_NAME), data={"code": "000000"})
+
+        self.assertRedirects(response, admin_url(), fetch_redirect_response=False)
+        mock_qr.assert_not_called()
+
     @patch.object(OTPVerification, "verify", return_value=True)
     @patch("django_admin_otp.views.utils.generate_qr_image", return_value="qr_image")
     def test_post_valid_code_confirms_otp(self, mock_qr, mock_verify):
