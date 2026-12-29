@@ -112,6 +112,8 @@ Configurable environment variables:
 - `ADMIN_OTP_TRUSTED_DEVICE_DAYS` — validity period for trusted devices (defaults `30` days)
 - `ADMIN_OTP_DEVICE_TOKEN_COOKIE_NAME` — name of trusted device cookie (default `"admin_otp_trusted_device"`).
 
+After 5 wrong codes in a row, code entry for this user is locked for 15 minutes.
+
 ---
 
 ### FORCE OTP

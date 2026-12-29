@@ -86,7 +86,7 @@ class OTPVerificationAdmin(admin.ModelAdmin):
                     logout(request)
                     return redirect("..")
 
-                form.add_error("code", "Wrong code")
+                form.add_error("code", verification.code_error)
 
         uri = verification.generate_qr_code_uri()
         qr_img = utils.generate_qr_image(uri)
@@ -121,7 +121,7 @@ class OTPVerificationAdmin(admin.ModelAdmin):
                     response.delete_cookie(settings.DEVICE_TOKEN_COOKIE_NAME)
                     return response
 
-                form.add_error("code", "Wrong code")
+                form.add_error("code", verification.code_error)
 
         return render(request, "admin/mfa_popup.html", {"form": form, "title": "Disable MFA"})
 

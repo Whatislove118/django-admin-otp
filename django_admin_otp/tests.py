@@ -186,6 +186,14 @@ class MFAVerifyViewTest(TestCase):
         self.assertNotIn(settings.DEVICE_TOKEN_COOKIE_NAME, response.cookies)
         self.assertTrue(request.session.get(settings.MFA_VERIFIED_SESSION_KEY))
 
+    @patch.object(OTPVerification, "verify", return_value=True)
+    def test_post_code_keeps_leading_zero(self, mock_verify):
+        self.client.force_login(self.user)
+
+        self.client.post(reverse(settings.MFA_VERIFY_INTERNAL_NAME), data={"code": "012345"})
+
+        mock_verify.assert_called_once_with("012345")
+
     def test_post_invalid_form(self):
         request = self.factory.post("/mfa-verify/", data={"code": "9999990", "trust_device": True})
         request.user = self.user
@@ -315,6 +323,16 @@ class MFASetupViewTest(TestCase):
         self.assertEqual(response.status_code, 302)
         self.assertEqual(response.url, admin_url())
 
+    @patch("django_admin_otp.views.utils.generate_qr_image", return_value="qr_image")
+    def test_post_invalid_code_does_not_show_qr_when_confirmed(self, mock_qr):
+        OTPVerification.objects.create(user=self.user, confirmed=True)
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse(settings.MFA_SETUP_INTERNAL_NAME), data={"code": "000000"})
+
+        self.assertRedirects(response, admin_url(), fetch_redirect_response=False)
+        mock_qr.assert_not_called()
+
     @patch.object(OTPVerification, "verify", return_value=True)
     @patch("django_admin_otp.views.utils.generate_qr_image", return_value="qr_image")
     def test_post_valid_code_confirms_otp(self, mock_qr, mock_verify):
@@ -358,6 +376,46 @@ class MFASetupViewTest(TestCase):
         self.assertIn("Wrong code", response.content.decode())
 
 
+class CodeAttemptsLimitTest(TestCase):
+    def setUp(self):
+        self.user = User.objects.create_user(username="limited", password="12345", is_staff=True)
+        self.verification = OTPVerification.objects.create(user=self.user, confirmed=True)
+        self.valid_code = self.verification.totp.now()
+        self.wrong_code = f"{(int(self.valid_code) + 500000) % 1000000:06d}"
+
+    def _fail(self, times):
+        for _ in range(times):
+            self.assertFalse(OTPVerification.objects.get(pk=self.verification.pk).verify(self.wrong_code))
+
+    def test_valid_code_is_rejected_after_too_many_wrong_codes(self):
+        self._fail(settings.MAX_FAILED_CODES)
+
+        self.assertFalse(self.verification.verify(self.valid_code))
+
+    def test_valid_code_resets_failed_codes(self):
+        self._fail(settings.MAX_FAILED_CODES - 1)
+
+        self.assertTrue(self.verification.verify(self.valid_code))
+
+        self.verification.refresh_from_db()
+        self.assertEqual(self.verification.failed_codes, 0)
+
+    def test_lock_expires(self):
+        self._fail(settings.MAX_FAILED_CODES)
+        OTPVerification.objects.update(locked_until=timezone.now() - timedelta(seconds=1))
+
+        self.assertTrue(self.verification.verify(self.valid_code))
+
+    def test_verify_page_blocks_valid_code_and_tells_to_wait(self):
+        self._fail(settings.MAX_FAILED_CODES)
+        self.client.force_login(self.user)
+
+        response = self.client.post(reverse(settings.MFA_VERIFY_INTERNAL_NAME), data={"code": self.valid_code})
+
+        self.assertContains(response, "Too many wrong codes")
+        self.assertNotIn(settings.MFA_VERIFIED_SESSION_KEY, self.client.session)
+
+
 class OTPVerificationAdminTest(TestCase):
     def setUp(self):
         self.client = Client()
@@ -366,7 +424,7 @@ class OTPVerificationAdminTest(TestCase):
         self.verification = OTPVerification.objects.create(
             user=self.user,
             confirmed=False,
-            secret_key_cipher=signing.dumps("abc"),
+            secret_key_cipher=signing.dumps("JBSWY3DPEHPK3PXP"),
         )
         settings.FORCE_OTP = False
 

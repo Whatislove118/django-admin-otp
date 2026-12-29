@@ -54,14 +54,10 @@ def mfa_verify(request):
             trust_device=form.cleaned_data["trust_device"],
         )
 
-    return render(request, "mfa_verify.html", {"error": "Wrong code"})
+    return render(request, "mfa_verify.html", {"error": verification.code_error})
 
 
 def _mfa_setup_get_response(request, verification):
-    if verification.confirmed:
-        # if user already has the confirmed verification - skip it
-        return redirect(utils.admin_url())
-
     return render(
         request,
         "mfa_setup.html",
@@ -72,6 +68,10 @@ def _mfa_setup_get_response(request, verification):
 @login_required
 def mfa_setup(request):
     verification, _ = OTPVerification.objects.get_or_create(user=request.user)
+    if verification.confirmed:
+        # never show the QR code again: it contains the secret
+        return redirect(utils.admin_url())
+
     if request.method != "POST":
         return _mfa_setup_get_response(request, verification)
 
@@ -89,6 +89,6 @@ def mfa_setup(request):
         "mfa_setup.html",
         {
             "qr_code_url": utils.generate_qr_image(verification.generate_qr_code_uri()),
-            "error": "Wrong code",
+            "error": verification.code_error,
         },
     )

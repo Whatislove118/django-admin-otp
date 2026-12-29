@@ -87,6 +87,14 @@
                     }
                 });
 
+                input.addEventListener("paste", (e) => {
+                    e.preventDefault();
+                    const digits = e.clipboardData.getData("text").replace(/\D/g, "").slice(0, inputs.length);
+                    if (!digits) return;
+                    inputs.forEach((el, i) => { el.value = digits[i] || ""; });
+                    inputs[Math.min(digits.length, inputs.length - 1)].focus();
+                    inputs[inputs.length - 1].dispatchEvent(new Event("input"));
+                });
                 input.addEventListener("keydown", (e) => {
                     if (e.key === "Backspace" && !input.value && idx > 0) {
                         inputs[idx - 1].focus();
